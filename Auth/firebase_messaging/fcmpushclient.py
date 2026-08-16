@@ -449,7 +449,14 @@ class FcmPushClient:  # pylint:disable=too-many-instance-attributes
         ):
             # The deleted_messages message does not contain data.
             return
-        crypto_key = self._app_data_by_key(msg, "crypto-key")[3:]  # strip dh=
+        raw_crypto_key = self._app_data_by_key(msg, "crypto-key")
+
+        crypto_key = next(
+            part.split("=", 1)[1].strip()
+            for part in raw_crypto_key.split(";")
+            if part.strip().startswith("dh=")
+        )
+        crypto_key += "=" * (-len(crypto_key) % 4)
         salt = self._app_data_by_key(msg, "encryption")[5:]  # strip salt=
         subtype = self._app_data_by_key(msg, "subtype")
         if TYPE_CHECKING:

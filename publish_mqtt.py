@@ -3,16 +3,17 @@ import time
 from typing import Dict, Any
 
 import paho.mqtt.client as mqtt
+# MQTT Configuration
+from mqtt_config import (
+    MQTT_BROKER,
+    MQTT_PORT,
+    MQTT_USERNAME,
+    MQTT_PASSWORD,
+    MQTT_CLIENT_ID,
+)
 from NovaApi.ListDevices.nbe_list_devices import request_device_list
 from NovaApi.ExecuteAction.LocateTracker.location_request import get_location_data_for_device
 from ProtoDecoders.decoder import parse_device_list_protobuf, get_canonic_ids
-
-# MQTT Configuration
-MQTT_BROKER = "192.168.1.10"  # Change this to your MQTT broker address
-MQTT_PORT = 1883
-MQTT_USERNAME = "None"  # Set your MQTT username if required
-MQTT_PASSWORD = "None"  # Set your MQTT password if required
-MQTT_CLIENT_ID = "google_find_my_publisher"
 
 # Home Assistant MQTT Discovery
 DISCOVERY_PREFIX = "homeassistant"
@@ -22,10 +23,24 @@ def on_connect(client, userdata, flags, result_code, properties):
     """Callback when connected to MQTT broker"""
     print(f"Connected to MQTT broker with result code {result_code}")
 
+    if result_code != 0:
+        print(f"[MQTT] Connection failed with result code {result_code}")
+
+def ensure_mqtt_connection(client: mqtt.Client) -> None:
+    """Ensure the MQTT client is connected before publishing."""
+    if client.is_connected():
+        return
+
+    print("[MQTT] Client disconnected, reconnecting...")
+    client.reconnect()
+    print("[MQTT] Reconnected successfully")
+
 def publish_device_config(client: mqtt.Client, device_name: str, canonic_id: str) -> None:
     """Publish Home Assistant MQTT discovery configuration for a device"""
     base_topic = f"{DISCOVERY_PREFIX}/device_tracker/{DEVICE_PREFIX}_{canonic_id}"
-    
+
+    ensure_mqtt_connection(client)
+
     # Device configuration for Home Assistant
     config = {
         "unique_id": f"{DEVICE_PREFIX}_{canonic_id}",
@@ -47,6 +62,8 @@ def publish_device_config(client: mqtt.Client, device_name: str, canonic_id: str
 def publish_device_state(client: mqtt.Client, device_name: str, canonic_id: str, location_data: Dict) -> None:
     """Publish device state and attributes to MQTT"""
     base_topic = f"{DISCOVERY_PREFIX}/device_tracker/{DEVICE_PREFIX}_{canonic_id}"
+
+    ensure_mqtt_connection(client)
 
     if location_data is None:
         # Device not locatable (phone off, out of network, etc.)
