@@ -1,6 +1,6 @@
 import json
 import time
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 
 import paho.mqtt.client as mqtt
 # MQTT Configuration
@@ -59,8 +59,8 @@ def publish_device_config(client: mqtt.Client, device_name: str, canonic_id: str
     r = client.publish(f"{base_topic}/config", json.dumps(config), retain=True)
     return r
 
-def publish_device_state(client: mqtt.Client, device_name: str, canonic_id: str, location_data: Dict) -> None:
-    """Publish device state and attributes to MQTT"""
+def publish_device_state(client: mqtt.Client, device_name: str, canonic_id: str, location_data: Dict) -> Optional[mqtt.MQTTMessageInfo]:
+    """Publish device state and attributes to MQTT. Retourne None quand rien n'est publié dans /attributes."""
     base_topic = f"{DISCOVERY_PREFIX}/device_tracker/{DEVICE_PREFIX}_{canonic_id}"
 
     ensure_mqtt_connection(client)
@@ -82,6 +82,11 @@ def publish_device_state(client: mqtt.Client, device_name: str, canonic_id: str,
     # Normal case (location found)
     lat = location_data.get('latitude')
     lon = location_data.get('longitude')
+
+    if lat is None or lon is None:
+        print(f"[WARN] {device_name}: pas de coordonnées (localisation sémantique ?), rien publié.")
+        return None
+
     accuracy = location_data.get('accuracy')
     altitude = location_data.get('altitude')
     timestamp = location_data.get('timestamp', time.time())
@@ -129,7 +134,8 @@ def main():
             # Get and publish location data
             location_data = get_location_data_for_device(canonic_id, device_name)
             msg_info = publish_device_state(client, device_name, canonic_id, location_data)
-            msg_info.wait_for_publish()
+            if msg_info:
+                msg_info.wait_for_publish()
 
             print(f"Published data for {device_name}")
             
